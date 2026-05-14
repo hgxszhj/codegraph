@@ -18,7 +18,7 @@
 import * as path from 'path';
 import CodeGraph, { findNearestCodeGraphRoot } from '../index';
 import { StdioTransport, JsonRpcRequest, JsonRpcNotification, ErrorCodes } from './transport';
-import { tools, ToolHandler } from './tools';
+import { ToolHandler } from './tools';
 import { SERVER_INSTRUCTIONS } from './server-instructions';
 
 /**
@@ -314,9 +314,11 @@ export class MCPServer {
     const toolName = params.name;
     const toolArgs = params.arguments || {};
 
-    // Validate tool exists
-    const tool = tools.find(t => t.name === toolName);
-    if (!tool) {
+    // Validate tool is enabled for this project (disabled tools are hidden)
+    const projectPath = typeof toolArgs.projectPath === 'string'
+      ? toolArgs.projectPath
+      : undefined;
+    if (!this.toolHandler.isToolEnabled(toolName, projectPath)) {
       this.transport.sendError(
         request.id,
         ErrorCodes.InvalidParams,

@@ -5,7 +5,7 @@
  */
 
 import CodeGraph, { findNearestCodeGraphRoot } from '../index';
-import type { Node, Edge, SearchResult, Subgraph, TaskContext, NodeKind } from '../types';
+import type { Node, Edge, SearchResult, Subgraph, TaskContext, NodeKind, CodeGraphConfig } from '../types';
 import { createHash } from 'crypto';
 import { writeFileSync, readFileSync, existsSync } from 'fs';
 import { clamp, validatePathWithinRoot } from '../utils';
@@ -287,6 +287,19 @@ export const tools: ToolDefinition[] = [
 ];
 
 /**
+ * Filter tool definitions by project MCP config.
+ * Unknown disabled tool names are ignored (lenient behavior).
+ */
+export function filterToolsByConfig(
+  allTools: ToolDefinition[],
+  config?: Pick<CodeGraphConfig, 'mcp'> | null
+): ToolDefinition[] {
+  const disabled = new Set(config?.mcp?.disabledTools ?? []);
+  if (disabled.size === 0) return allTools;
+  return allTools.filter(tool => !disabled.has(tool.name));
+}
+
+/**
  * Tool handler that executes tools against a CodeGraph instance
  *
  * Supports cross-project queries via the projectPath parameter.
@@ -317,14 +330,25 @@ export class ToolHandler {
    * The codegraph_explore tool description includes a budget recommendation
    * scaled to the number of indexed files.
    */
-  getTools(): ToolDefinition[] {
-    if (!this.cg) return tools;
+  getTools(projectPath?: string): ToolDefinition[] {
+    let baseTools = tools;
+
+    try {
+      const cg = projectPath ? this.getCodeGraph(projectPath) : this.cg;
+      if (cg) {
+        baseTools = filterToolsByConfig(baseTools, cg.getConfig());
+      }
+    } catch {
+      // If project resolution fails here, keep fallback behavior and expose all tools.
+    }
+
+    if (!this.cg) return baseTools;
 
     try {
       const stats = this.cg.getStats();
       const budget = getExploreBudget(stats.fileCount);
 
-      return tools.map(tool => {
+      return baseTools.map(tool => {
         if (tool.name === 'codegraph_explore') {
           return {
             ...tool,
@@ -334,8 +358,15 @@ export class ToolHandler {
         return tool;
       });
     } catch {
-      return tools;
+      return baseTools;
     }
+  }
+
+  /**
+   * Check whether a tool is enabled for the target project.
+   */
+  isToolEnabled(toolName: string, projectPath?: string): boolean {
+    return this.getTools(projectPath).some(tool => tool.name === toolName);
   }
 
   /**
