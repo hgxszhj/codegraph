@@ -35,6 +35,7 @@ const WASM_GRAMMAR_FILES: Record<GrammarLanguage, string> = {
   dart: 'tree-sitter-dart.wasm',
   pascal: 'tree-sitter-pascal.wasm',
   scala: 'tree-sitter-scala.wasm',
+  objc: 'tree-sitter-objc.wasm',
 };
 
 /**
@@ -78,6 +79,8 @@ export const EXTENSION_MAP: Record<string, Language> = {
   '.fmx': 'pascal',
   '.scala': 'scala',
   '.sc': 'scala',
+  '.m': 'objc',
+  '.mm': 'objc',
 };
 
 /**
@@ -185,6 +188,7 @@ export function detectLanguage(filePath: string, source?: string): Language {
   // .h files could be C or C++ — check source content for C++ features
   if (lang === 'c' && ext === '.h' && source) {
     if (looksLikeCpp(source)) return 'cpp';
+    if (looksLikeObjc(source)) return 'objc';
   }
 
   return lang;
@@ -197,6 +201,14 @@ export function detectLanguage(filePath: string, source?: string): Language {
 function looksLikeCpp(source: string): boolean {
   const sample = source.substring(0, 8192);
   return /\bnamespace\b|\bclass\s+\w+\s*[:{]|\btemplate\s*<|\b(?:public|private|protected)\s*:|\bvirtual\b|\busing\s+(?:namespace\b|\w+\s*=)/.test(sample);
+}
+
+/**
+ * Heuristic: does a .h look like Objective-C (@interface, @protocol, etc.)?
+ */
+function looksLikeObjc(source: string): boolean {
+  const sample = source.substring(0, 8192);
+  return /@(interface|protocol|implementation|compatibility_alias|encode|defs)\b/.test(sample);
 }
 
 /**
@@ -291,6 +303,7 @@ export function getLanguageDisplayName(language: Language): string {
     liquid: 'Liquid',
     pascal: 'Pascal / Delphi',
     scala: 'Scala',
+    objc: 'Objective-C',
     unknown: 'Unknown',
   };
   return names[language] || language;

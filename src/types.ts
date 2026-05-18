@@ -85,6 +85,7 @@ export const LANGUAGES = [
   'liquid',
   'pascal',
   'scala',
+  'objc',
   'unknown',
 ] as const;
 
@@ -516,6 +517,9 @@ export const DEFAULT_CONFIG: CodeGraphConfig = {
     '**/*.hpp',
     '**/*.cc',
     '**/*.cxx',
+    // Objective-C
+    '**/*.m',
+    '**/*.mm',
     // C#
     '**/*.cs',
     // PHP

@@ -94,6 +94,16 @@ describe('Language Detection', () => {
     expect(detectLanguage('main.dart')).toBe('dart');
   });
 
+  it('should detect Objective-C files', () => {
+    expect(detectLanguage('AppDelegate.m')).toBe('objc');
+    expect(detectLanguage('main.mm')).toBe('objc');
+  });
+
+  it('should detect Objective-C headers from @interface / @protocol', () => {
+    const src = '#import <Foundation/Foundation.h>\n@interface Router : NSObject\n@end\n';
+    expect(detectLanguage('Router.h', src)).toBe('objc');
+  });
+
   it('should return unknown for unsupported extensions', () => {
     expect(detectLanguage('styles.css')).toBe('unknown');
     expect(detectLanguage('data.json')).toBe('unknown');
@@ -122,6 +132,7 @@ describe('Language Support', () => {
     expect(languages).toContain('swift');
     expect(languages).toContain('kotlin');
     expect(languages).toContain('dart');
+    expect(languages).toContain('objc');
   });
 });
 
@@ -3129,6 +3140,72 @@ describe('Git Submodules', () => {
 
     expect(files).toContain('app.ts');
     expect(files).toContain('libs/lib/lib.ts');
+  });
+});
+
+// =============================================================================
+// Objective-C
+// =============================================================================
+
+describe('Objective-C extraction', () => {
+  it('should report Objective-C as supported', () => {
+    expect(isLanguageSupported('objc')).toBe(true);
+    expect(getSupportedLanguages()).toContain('objc');
+  });
+
+  it('should extract classes, protocols, and methods', () => {
+    const code = `
+#import <Foundation/Foundation.h>
+@protocol Greeter
+- (void)greet;
+@end
+@interface Foo : NSObject <Greeter>
+- (void)hello;
+@end
+@implementation Foo
+- (void)hello { [self greetStub]; }
+- (void)greetStub { printf("x"); }
+@end
+`;
+    const result = extractFromSource('Foo.m', code);
+    expect(result.nodes.some((n) => n.kind === 'class' && n.name === 'Foo')).toBe(true);
+    expect(result.nodes.some((n) => n.kind === 'protocol' && n.name === 'Greeter')).toBe(true);
+    const methods = result.nodes.filter((n) => n.kind === 'method');
+    expect(methods.some((m) => m.name === 'hello')).toBe(true);
+    expect(methods.some((m) => m.name === 'greetStub')).toBe(true);
+  });
+
+  it('should record ObjC message sends and C function calls', () => {
+    const code = `
+@implementation Bar
+- (void)a { [NSObject new]; printf("y"); }
+@end
+`;
+    const result = extractFromSource('Bar.m', code);
+    const m = result.nodes.find((n) => n.kind === 'method' && n.name === 'a');
+    expect(m).toBeDefined();
+    const calls = result.unresolvedReferences.filter(
+      (r) => r.fromNodeId === m!.id && r.referenceKind === 'calls'
+    );
+    expect(calls.some((r) => r.referenceName === 'NSObject.new')).toBe(true);
+    expect(calls.some((r) => r.referenceName === 'printf')).toBe(true);
+  });
+
+  it('should record superclass and adopted protocols on @interface', () => {
+    const code = '@interface X : NSObject <NSCoding>\n@end\n@implementation X\n@end\n';
+    const result = extractFromSource('X.m', code);
+    const cls = result.nodes.find((n) => n.kind === 'class' && n.name === 'X');
+    expect(cls).toBeDefined();
+    expect(
+      result.unresolvedReferences.some(
+        (r) => r.fromNodeId === cls!.id && r.referenceName === 'NSObject' && r.referenceKind === 'extends'
+      )
+    ).toBe(true);
+    expect(
+      result.unresolvedReferences.some(
+        (r) => r.fromNodeId === cls!.id && r.referenceName === 'NSCoding' && r.referenceKind === 'implements'
+      )
+    ).toBe(true);
   });
 });
 
