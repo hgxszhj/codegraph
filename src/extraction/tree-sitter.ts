@@ -1376,69 +1376,89 @@ export class TreeSitterExtractor {
     // Get the function/method being called
     let calleeName = '';
 
-    // Java/Kotlin method_invocation has 'object' + 'name' fields instead of 'function'
-    // PHP member_call_expression has 'object' + 'name', scoped_call_expression has 'scope' + 'name'
-    const nameField = getChildByField(node, 'name');
-    const objectField = getChildByField(node, 'object') || getChildByField(node, 'scope');
-
-    if (nameField && objectField && (node.type === 'method_invocation' || node.type === 'member_call_expression' || node.type === 'scoped_call_expression')) {
-      // Method call with explicit receiver: receiver.method() / $receiver->method() / ClassName::method()
-      const methodName = getNodeText(nameField, this.source);
-      let receiverName = getNodeText(objectField, this.source);
-      // Strip PHP $ prefix from variable names
-      receiverName = receiverName.replace(/^\$/, '');
-
-      if (methodName) {
-        // Skip self/this/parent/static receivers — they don't aid resolution
-        const SKIP_RECEIVERS = new Set(['self', 'this', 'cls', 'super', 'parent', 'static']);
-        if (SKIP_RECEIVERS.has(receiverName)) {
-          calleeName = methodName;
+    // Objective-C: [receiver method] and [receiver method:arg ...]
+    if (node.type === 'message_expression') {
+      const receiver = getChildByField(node, 'receiver');
+      const method = getChildByField(node, 'method');
+      if (method) {
+        const methodName = getNodeText(method, this.source);
+        const SKIP_RECEIVERS = new Set(['self', 'super']);
+        if (receiver) {
+          const receiverName = getNodeText(receiver, this.source);
+          if (!SKIP_RECEIVERS.has(receiverName)) {
+            calleeName = `${receiverName}.${methodName}`;
+          } else {
+            calleeName = methodName;
+          }
         } else {
-          calleeName = `${receiverName}.${methodName}`;
+          calleeName = methodName;
         }
       }
     } else {
-      const func = getChildByField(node, 'function') || node.namedChild(0);
+      // Java/Kotlin method_invocation has 'object' + 'name' fields instead of 'function'
+      // PHP member_call_expression has 'object' + 'name', scoped_call_expression has 'scope' + 'name'
+      const nameField = getChildByField(node, 'name');
+      const objectField = getChildByField(node, 'object') || getChildByField(node, 'scope');
 
-      if (func) {
-        if (func.type === 'member_expression' || func.type === 'attribute' || func.type === 'selector_expression' || func.type === 'navigation_expression') {
-          // Method call: obj.method() or obj.field.method()
-          // Go uses selector_expression with 'field', JS/TS uses member_expression with 'property'
-          // Kotlin uses navigation_expression with navigation_suffix > simple_identifier
-          let property = getChildByField(func, 'property') || getChildByField(func, 'field');
-          if (!property) {
-            const child1 = func.namedChild(1);
-            // Kotlin: navigation_suffix wraps the method name — extract simple_identifier from it
-            if (child1?.type === 'navigation_suffix') {
-              property = child1.namedChildren.find((c: SyntaxNode) => c.type === 'simple_identifier') ?? child1;
-            } else {
-              property = child1;
-            }
+      if (nameField && objectField && (node.type === 'method_invocation' || node.type === 'member_call_expression' || node.type === 'scoped_call_expression')) {
+        // Method call with explicit receiver: receiver.method() / $receiver->method() / ClassName::method()
+        const methodName = getNodeText(nameField, this.source);
+        let receiverName = getNodeText(objectField, this.source);
+        // Strip PHP $ prefix from variable names
+        receiverName = receiverName.replace(/^\$/, '');
+
+        if (methodName) {
+          // Skip self/this/parent/static receivers — they don't aid resolution
+          const SKIP_RECEIVERS = new Set(['self', 'this', 'cls', 'super', 'parent', 'static']);
+          if (SKIP_RECEIVERS.has(receiverName)) {
+            calleeName = methodName;
+          } else {
+            calleeName = `${receiverName}.${methodName}`;
           }
-          if (property) {
-            const methodName = getNodeText(property, this.source);
-            // Include receiver name for qualified resolution (e.g., console.print → "console.print")
-            // This helps the resolver distinguish method calls from bare function calls
-            // (e.g., Python's console.print() vs builtin print())
-            // Skip self/this/cls as they don't aid resolution
-            const receiver = getChildByField(func, 'object') || getChildByField(func, 'operand') || func.namedChild(0);
-            const SKIP_RECEIVERS = new Set(['self', 'this', 'cls', 'super']);
-            if (receiver && (receiver.type === 'identifier' || receiver.type === 'simple_identifier')) {
-              const receiverName = getNodeText(receiver, this.source);
-              if (!SKIP_RECEIVERS.has(receiverName)) {
-                calleeName = `${receiverName}.${methodName}`;
+        }
+      } else {
+        const func = getChildByField(node, 'function') || node.namedChild(0);
+
+        if (func) {
+          if (func.type === 'member_expression' || func.type === 'attribute' || func.type === 'selector_expression' || func.type === 'navigation_expression') {
+            // Method call: obj.method() or obj.field.method()
+            // Go uses selector_expression with 'field', JS/TS uses member_expression with 'property'
+            // Kotlin uses navigation_expression with navigation_suffix > simple_identifier
+            let property = getChildByField(func, 'property') || getChildByField(func, 'field');
+            if (!property) {
+              const child1 = func.namedChild(1);
+              // Kotlin: navigation_suffix wraps the method name — extract simple_identifier from it
+              if (child1?.type === 'navigation_suffix') {
+                property = child1.namedChildren.find((c: SyntaxNode) => c.type === 'simple_identifier') ?? child1;
+              } else {
+                property = child1;
+              }
+            }
+            if (property) {
+              const methodName = getNodeText(property, this.source);
+              // Include receiver name for qualified resolution (e.g., console.print → "console.print")
+              // This helps the resolver distinguish method calls from bare function calls
+              // (e.g., Python's console.print() vs builtin print())
+              // Skip self/this/cls as they don't aid resolution
+              const receiver = getChildByField(func, 'object') || getChildByField(func, 'operand') || func.namedChild(0);
+              const SKIP_RECEIVERS = new Set(['self', 'this', 'cls', 'super']);
+              if (receiver && (receiver.type === 'identifier' || receiver.type === 'simple_identifier')) {
+                const receiverName = getNodeText(receiver, this.source);
+                if (!SKIP_RECEIVERS.has(receiverName)) {
+                  calleeName = `${receiverName}.${methodName}`;
+                } else {
+                  calleeName = methodName;
+                }
               } else {
                 calleeName = methodName;
               }
-            } else {
-              calleeName = methodName;
             }
+          } else if (func.type === 'scoped_identifier' || func.type === 'scoped_call_expression') {
+            // Scoped call: Module::function()
+            calleeName = getNodeText(func, this.source);
+          } else {
+            calleeName = getNodeText(func, this.source);
           }
-        } else if (func.type === 'scoped_identifier' || func.type === 'scoped_call_expression') {
-          // Scoped call: Module::function()
-          calleeName = getNodeText(func, this.source);
-        } else {
-          calleeName = getNodeText(func, this.source);
         }
       }
     }
@@ -1689,6 +1709,59 @@ export class TreeSitterExtractor {
    * Extract inheritance relationships
    */
   private extractInheritance(node: SyntaxNode, classId: string): void {
+    // Objective-C @interface Foo : NSObject <Proto1, Proto2>
+    if (node.type === 'class_interface') {
+      const sup = getChildByField(node, 'superclass');
+      if (sup) {
+        const name = getNodeText(sup, this.source);
+        this.unresolvedReferences.push({
+          fromNodeId: classId,
+          referenceName: name,
+          referenceKind: 'extends',
+          line: sup.startPosition.row + 1,
+          column: sup.startPosition.column,
+        });
+      }
+      for (let i = 0; i < node.namedChildCount; i++) {
+        const child = node.namedChild(i);
+        if (child?.type !== 'parameterized_arguments') continue;
+        for (const typ of child.namedChildren) {
+          if (typ.type !== 'type_name') continue;
+          const idNode =
+            typ.namedChildren.find((c: SyntaxNode) => c.type === 'type_identifier') ??
+            typ.namedChild(0);
+          if (!idNode) continue;
+          const name = getNodeText(idNode, this.source);
+          this.unresolvedReferences.push({
+            fromNodeId: classId,
+            referenceName: name,
+            referenceKind: 'implements',
+            line: idNode.startPosition.row + 1,
+            column: idNode.startPosition.column,
+          });
+        }
+      }
+    }
+
+    // Objective-C @protocol P <NSObject>
+    if (node.type === 'protocol_declaration') {
+      for (let i = 0; i < node.namedChildCount; i++) {
+        const child = node.namedChild(i);
+        if (child?.type !== 'protocol_reference_list') continue;
+        for (const p of child.namedChildren) {
+          if (p.type !== 'identifier' && p.type !== 'type_identifier') continue;
+          const name = getNodeText(p, this.source);
+          this.unresolvedReferences.push({
+            fromNodeId: classId,
+            referenceName: name,
+            referenceKind: 'extends',
+            line: p.startPosition.row + 1,
+            column: p.startPosition.column,
+          });
+        }
+      }
+    }
+
     // Look for extends/implements clauses
     for (let i = 0; i < node.namedChildCount; i++) {
       const child = node.namedChild(i);
