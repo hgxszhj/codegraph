@@ -68,6 +68,16 @@ export function validateConfig(config: unknown): config is CodeGraphConfig {
   if (typeof c.extractDocstrings !== 'boolean') return false;
   if (typeof c.trackCallSites !== 'boolean') return false;
 
+  // Validate MCP config if present
+  if (c.mcp !== undefined) {
+    if (typeof c.mcp !== 'object' || c.mcp === null) return false;
+    const mcp = c.mcp as Record<string, unknown>;
+    if (mcp.disabledTools !== undefined) {
+      if (!Array.isArray(mcp.disabledTools)) return false;
+      if (!mcp.disabledTools.every((t) => typeof t === 'string')) return false;
+    }
+  }
+
   // Validate include/exclude are string arrays
   if (!c.include.every((p) => typeof p === 'string')) return false;
   if (!c.exclude.every((p) => typeof p === 'string')) return false;
@@ -127,6 +137,9 @@ function mergeConfig(
     maxFileSize: overrides.maxFileSize ?? defaults.maxFileSize,
     extractDocstrings: overrides.extractDocstrings ?? defaults.extractDocstrings,
     trackCallSites: overrides.trackCallSites ?? defaults.trackCallSites,
+    mcp: {
+      disabledTools: overrides.mcp?.disabledTools ?? defaults.mcp?.disabledTools ?? [],
+    },
     customPatterns: overrides.customPatterns ?? defaults.customPatterns,
   };
 }

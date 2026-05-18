@@ -14,7 +14,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { FileLock } from '../src/utils';
 import CodeGraph from '../src/index';
-import { ToolHandler, tools } from '../src/mcp/tools';
+import { ToolHandler, tools, filterToolsByConfig } from '../src/mcp/tools';
 import { shouldIncludeFile, scanDirectory } from '../src/extraction';
 import { shouldIncludeFile as configShouldInclude } from '../src/config';
 import { CodeGraphConfig, DEFAULT_CONFIG } from '../src/types';
@@ -264,6 +264,37 @@ describe('MCP Input Validation', () => {
   it('should handle negative limit gracefully', async () => {
     const result = await handler.execute('codegraph_search', { query: 'example', limit: -5 });
     expect(result.isError).toBeFalsy();
+  });
+
+  it('should hide disabled tools from tool list', async () => {
+    const projectWithDisabled = createTempDir();
+    const srcDir = path.join(projectWithDisabled, 'src');
+    fs.mkdirSync(srcDir);
+    fs.writeFileSync(path.join(srcDir, 'x.ts'), 'export const x = 1;\n');
+
+    const disabledCg = CodeGraph.initSync(projectWithDisabled, {
+      config: {
+        include: ['**/*.ts'],
+        exclude: [],
+        mcp: { disabledTools: ['codegraph_explore'] },
+      },
+    });
+
+    try {
+      const disabledHandler = new ToolHandler(disabledCg);
+      const toolNames = disabledHandler.getTools().map(t => t.name);
+      expect(toolNames).not.toContain('codegraph_explore');
+    } finally {
+      disabledCg.close();
+      cleanupTempDir(projectWithDisabled);
+    }
+  });
+
+  it('should ignore unknown disabled tool names (lenient)', () => {
+    const filtered = filterToolsByConfig(tools, {
+      mcp: { disabledTools: ['not_a_real_tool_name'] },
+    });
+    expect(filtered).toHaveLength(tools.length);
   });
 });
 

@@ -478,6 +478,12 @@ export interface CodeGraphConfig {
   /** Whether to track call sites */
   trackCallSites: boolean;
 
+  /** MCP server configuration */
+  mcp?: {
+    /** Tool names to hide/disable from MCP clients */
+    disabledTools?: string[];
+  };
+
   /** Custom symbol patterns to extract */
   customPatterns?: {
     /** Name for this pattern group */
@@ -693,6 +699,9 @@ export const DEFAULT_CONFIG: CodeGraphConfig = {
   maxFileSize: 1024 * 1024, // 1MB
   extractDocstrings: true,
   trackCallSites: true,
+  mcp: {
+    disabledTools: [],
+  },
 };
 
 // =============================================================================

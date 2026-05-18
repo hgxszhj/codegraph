@@ -205,6 +205,31 @@ describe('CodeGraph Foundation', () => {
       const config = loadConfig(tempDir);
       expect(config.maxFileSize).toBe(999999);
     });
+
+    it('should persist MCP disabled tools config', () => {
+      const cg = CodeGraph.initSync(tempDir);
+
+      cg.updateConfig({
+        mcp: { disabledTools: ['codegraph_explore'] },
+      });
+
+      cg.close();
+
+      const config = loadConfig(tempDir);
+      expect(config.mcp?.disabledTools).toEqual(['codegraph_explore']);
+    });
+
+    it('should reject invalid mcp.disabledTools format', () => {
+      const cg = CodeGraph.initSync(tempDir);
+      cg.close();
+
+      const configPath = path.join(getCodeGraphDir(tempDir), 'config.json');
+      const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, unknown>;
+      raw.mcp = { disabledTools: [123] };
+      fs.writeFileSync(configPath, JSON.stringify(raw, null, 2));
+
+      expect(() => loadConfig(tempDir)).toThrow(/Invalid configuration format/i);
+    });
   });
 
   describe('Directory Management', () => {

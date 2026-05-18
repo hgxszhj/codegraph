@@ -383,6 +383,8 @@ When running as an MCP server, CodeGraph exposes these tools to Claude Code:
 | `codegraph_files` | Get indexed file structure (faster than filesystem scanning) |
 | `codegraph_status` | Check index health and statistics |
 
+You can hide specific MCP tools per-project via `.codegraph/config.json` (see Configuration below). Hidden tools are removed from `tools/list` and are treated as unknown if called directly.
+
 ---
 
 ## Library Usage
@@ -421,7 +423,10 @@ The `.codegraph/config.json` file controls indexing:
   "frameworks": [],
   "maxFileSize": 1048576,
   "extractDocstrings": true,
-  "trackCallSites": true
+  "trackCallSites": true,
+  "mcp": {
+    "disabledTools": ["codegraph_explore"]
+  }
 }
 ```
 
@@ -433,6 +438,13 @@ The `.codegraph/config.json` file controls indexing:
 | `maxFileSize` | Skip files larger than this (bytes) | `1048576` (1MB) |
 | `extractDocstrings` | Extract docstrings from code | `true` |
 | `trackCallSites` | Track call site locations | `true` |
+| `mcp.disabledTools` | MCP tool names to hide/disable for this project | `[]` |
+
+Example disabled tool names: `codegraph_explore`, `codegraph_context`, `codegraph_files`.
+
+Notes:
+- This setting is project-local only (no global override).
+- Unknown tool names are ignored (lenient behavior).
 
 ## Supported Languages
 
